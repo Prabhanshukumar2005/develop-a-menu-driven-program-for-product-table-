@@ -1,0 +1,329 @@
+//main.java
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+
+/**
+ * This program connects to a MySQL database, retrieves all records from the
+ * 'Employee' table, and displays them on the console.
+ */
+public class Main{
+
+    // --- Database Credentials (Replace with your actual credentials) ---
+    // Database URL format: jdbc:mysql://hostname:port/databaseName
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/employee_db";
+    private static final String USER = "root";
+    private static final String PASS = "Prabhanshu05@";
+
+    public static void main(String[] args) {
+        // The try-with-resources statement ensures that each resource is closed at the end of the statement.
+        try (
+                // 1. Establish the connection to the database
+                Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+                // 2. Create a statement object to execute SQL queries
+                Statement stmt = conn.createStatement()
+        ) {
+            // Define the SQL query to select all records from the Employee table
+            String sqlQuery = "SELECT EmpID, Name, Salary FROM Employee";
+
+            System.out.println("Executing query: " + sqlQuery);
+            System.out.println("------------------------------------");
+
+            // 3. Execute the query and get the result set
+            ResultSet rs = stmt.executeQuery(sqlQuery);
+
+            System.out.println("Employee Data:");
+            System.out.printf("%-10s %-20s %-10s\n", "EmpID", "Name", "Salary");
+            System.out.println("------------------------------------");
+
+            // 4. Loop through the result set to fetch and display data
+            while (rs.next()) {
+                // Retrieve data by column name
+                int empId = rs.getInt("EmpID");
+                String name = rs.getString("Name");
+                double salary = rs.getDouble("Salary");
+
+                // Display the values
+                System.out.printf("%-10d %-20s %-10.2f\n", empId, name, salary);
+            }
+            System.out.println("------------------------------------");
+            System.out.println("Data retrieval complete.");
+
+        } catch (SQLException e) {
+            // Handle potential SQL errors
+            System.err.println("Database connection or query execution failed.");
+            e.printStackTrace();
+        }
+    }
+}
+
+//second.java
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Scanner;
+
+/**
+ * A menu-driven Java program for performing CRUD operations on a 'Product' table
+ * in a MySQL database using JDBC. It includes proper transaction handling.
+ */
+public class Second {
+
+    // --- Database Credentials (Replace with your actual credentials) ---
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/employee_db";
+    private static final String USER = "root";
+    private static final String PASS = "Prabhanshu05@";
+
+    public static void main(String[] args) {
+        try (Scanner scanner = new Scanner(System.in)) {
+            while (true) {
+                System.out.println("\n--- Product Management System ---");
+                System.out.println("1. Add New Product (Create)");
+                System.out.println("2. View All Products (Read)");
+                System.out.println("3. Update Product Details (Update)");
+                System.out.println("4. Delete Product (Delete)");
+                System.out.println("5. Exit");
+                System.out.print("Choose an option: ");
+
+                int choice = scanner.nextInt();
+                scanner.nextLine(); // Consume newline
+
+                switch (choice) {
+                    case 1:
+                        addProduct(scanner);
+                        break;
+                    case 2:
+                        viewProducts();
+                        break;
+                    case 3:
+                        updateProduct(scanner);
+                        break;
+                    case 4:
+                        deleteProduct(scanner);
+                        break;
+                    case 5:
+                        System.out.println("Exiting application.");
+                        return;
+                    default:
+                        System.out.println("Invalid option. Please try again.");
+                }
+            }
+        }
+    }
+
+    /**
+     * Inserts a new product into the database.
+     * Uses transaction handling.
+     */
+    private static void addProduct(Scanner scanner) {
+        Connection conn = null;
+        try {
+            conn = DriverManager.getConnection(DB_URL, USER, PASS);
+            // 1. Start Transaction: Disable auto-commit
+            conn.setAutoCommit(false);
+
+            System.out.print("Enter Product ID: ");
+            int id = scanner.nextInt();
+            scanner.nextLine(); // Consume newline
+            System.out.print("Enter Product Name: ");
+            String name = scanner.nextLine();
+            System.out.print("Enter Price: ");
+            double price = scanner.nextDouble();
+            System.out.print("Enter Quantity: ");
+            int quantity = scanner.nextInt();
+
+            String sql = "INSERT INTO Product (ProductID, ProductName, Price, Quantity) VALUES (?, ?, ?, ?)";
+
+            try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                pstmt.setInt(1, id);
+                pstmt.setString(2, name);
+                pstmt.setDouble(3, price);
+                pstmt.setInt(4, quantity);
+
+                int rowsAffected = pstmt.executeUpdate();
+                if (rowsAffected > 0) {
+                    // 2. Commit Transaction: If successful, commit the changes
+                    conn.commit();
+                    System.out.println("Product added successfully!");
+                } else {
+                    // 3. Rollback Transaction: If something went wrong, roll back
+                    conn.rollback();
+                    System.out.println("Failed to add product. Transaction rolled back.");
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Database error occurred while adding product.");
+            // 3. Rollback Transaction on error
+            if (conn != null) {
+                try {
+                    conn.rollback();
+                    System.err.println("Transaction has been rolled back.");
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            }
+            e.printStackTrace();
+        } finally {
+            if (conn != null) {
+                try {
+                    // Restore default behavior
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+    }
+
+    /**
+     * Retrieves and displays all products from the database.
+     * Read operations don't strictly need transactions, but it's good practice
+     * to ensure you read a consistent state of the data.
+     */
+    private static void viewProducts() {
+        String sql = "SELECT ProductID, ProductName, Price, Quantity FROM Product";
+        try (Connection conn = DriverManager.getConnection(DB_URL, USER, PASS);
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(sql)) {
+
+            System.out.println("\n--- List of All Products ---");
+            System.out.printf("%-12s %-25s %-10s %-10s\n", "Product ID", "Product Name", "Price", "Quantity");
+            System.out.println("---------------------------------------------------------");
+
+            boolean found = false;
+            while (rs.next()) {
+                found = true;
+                int id = rs.getInt("ProductID");
+                String name = rs.getString("ProductName");
+                double price = rs.getDouble("Price");
+                int quantity = rs.getInt("Quantity");
+                System.out.printf("%-12d %-25s %-10.2f %-10d\n", id, name, price, quantity);
+            }
+
+            if (!found) {
+                System.out.println("No products found in the database.");
+            }
+            System.out.println("---------------------------------------------------------");
+
+        } catch (SQLException e) {
+            System.err.println("Database error occurred while fetching products.");
+            e.printStackTrace();
+        }
+    }
+
+    /**
+     * Updates an existing product's details based on its ID.
+     * Uses transaction handling.
+     */
+    private static void updateProduct(Scanner scanner) {
+        Connection conn = null;
+        try {
+            conn = DriverManager.getConnection(DB_URL, USER, PASS);
+            conn.setAutoCommit(false); // Start transaction
+
+            System.out.print("Enter the Product ID to update: ");
+            int id = scanner.nextInt();
+            scanner.nextLine(); // Consume newline
+
+            System.out.print("Enter new Product Name: ");
+            String name = scanner.nextLine();
+            System.out.print("Enter new Price: ");
+            double price = scanner.nextDouble();
+            System.out.print("Enter new Quantity: ");
+            int quantity = scanner.nextInt();
+
+            String sql = "UPDATE Product SET ProductName = ?, Price = ?, Quantity = ? WHERE ProductID = ?";
+            try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                pstmt.setString(1, name);
+                pstmt.setDouble(2, price);
+                pstmt.setInt(3, quantity);
+                pstmt.setInt(4, id);
+
+                int rowsAffected = pstmt.executeUpdate();
+                if (rowsAffected > 0) {
+                    conn.commit(); // Commit transaction
+                    System.out.println("Product updated successfully!");
+                } else {
+                    System.out.println("Product with ID " + id + " not found. No changes made.");
+                    conn.rollback(); // Rollback
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Database error occurred during update.");
+            if (conn != null) {
+                try {
+                    conn.rollback(); // Rollback on error
+                    System.err.println("Transaction rolled back.");
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            }
+            e.printStackTrace();
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes a product from the database by its ID.
+     * Uses transaction handling.
+     */
+    private static void deleteProduct(Scanner scanner) {
+        Connection conn = null;
+        try {
+            conn = DriverManager.getConnection(DB_URL, USER, PASS);
+            conn.setAutoCommit(false); // Start transaction
+
+            System.out.print("Enter the Product ID to delete: ");
+            int id = scanner.nextInt();
+
+            String sql = "DELETE FROM Product WHERE ProductID = ?";
+            try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+                pstmt.setInt(1, id);
+
+                int rowsAffected = pstmt.executeUpdate();
+                if (rowsAffected > 0) {
+                    conn.commit(); // Commit transaction
+                    System.out.println("Product deleted successfully!");
+                } else {
+                    System.out.println("Product with ID " + id + " not found. Nothing deleted.");
+                    conn.rollback(); // Rollback
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Database error occurred during deletion.");
+            if (conn != null) {
+                try {
+                    conn.rollback(); // Rollback on error
+                    System.err.println("Transaction rolled back.");
+                } catch (SQLException ex) {
+                    ex.printStackTrace();
+                }
+            }
+            e.printStackTrace();
+        } finally {
+            if (conn != null) {
+                try {
+                    conn.setAutoCommit(true);
+                    conn.close();
+                } catch (SQLException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+    }
+}
